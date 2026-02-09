@@ -15,6 +15,7 @@ import { Remote, RPC } from './remote.js';
 import { RemoveDialog } from './remove-dialog.js';
 import { RenameDialog } from './rename-dialog.js';
 import { LabelsDialog } from './labels-dialog.js';
+import { ServersDialog } from './servers-dialog.js';
 import { ShortcutsDialog } from './shortcuts-dialog.js';
 import { StatisticsDialog } from './statistics-dialog.js';
 import { Torrent } from './torrent.js';
@@ -208,6 +209,9 @@ export class Transmission extends EventTarget {
           break;
         case 'show-labels-dialog':
           this.setCurrentPopup(new LabelsDialog(this, this.remote));
+          break;
+        case 'show-servers-dialog':
+          this.setCurrentPopup(new ServersDialog(this, this.remote), 0);
           break;
         case 'start-all-torrents':
           this._startTorrents(this._getAllTorrents());

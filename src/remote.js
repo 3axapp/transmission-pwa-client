@@ -13,7 +13,7 @@ export const RPC = {
   _QueueMoveDown: 'queue_move_down',
   _QueueMoveTop: 'queue_move_top',
   _QueueMoveUp: 'queue_move_up',
-  _Root: '../rpc',
+  _Root: 'http://localhost:9091/transmission/rpc',
   _TurtleDownSpeedLimit: 'alt_speed_down',
   _TurtleState: 'alt_speed_enabled',
   _TurtleUpSpeedLimit: 'alt_speed_up',
@@ -24,10 +24,65 @@ export const RPC = {
 export class Remote {
   _connection_alert = null;
   _session_id = '';
+  _server_url = RPC._Root;
+  _server_auth = null;
 
   // TODO: decouple from controller
   constructor(controller) {
     this._controller = controller;
+    this._loadServerConfig();
+  }
+
+  _loadServerConfig() {
+    try {
+      const STORAGE_KEY = 'transmission-servers';
+      const CURRENT_SERVER_KEY = 'transmission-current-server';
+      const currentId = localStorage.getItem(CURRENT_SERVER_KEY);
+      console.log(currentId)
+      if (currentId) {
+        const stored = localStorage.getItem(STORAGE_KEY);
+        if (stored) {
+          const servers = JSON.parse(stored);
+          const server = servers.find((s) => s.id === currentId);
+          if (server) {
+            this.setServer(server);
+            return;
+          }
+        }
+      }
+    } catch (e) {
+      console.error('Failed to load server config:', e);
+    }
+    // Use default
+    this._server_url = RPC._Root;
+    this._server_auth = null;
+  }
+
+  setServer(server) {
+    console.log(server)
+    if (!server) {
+      this._server_url = RPC._Root;
+      this._server_auth = null;
+      return;
+    }
+
+    // Ensure URL ends with /rpc if it doesn't already
+    let url = server.address.trim();
+    if (!url.endsWith('/rpc')) {
+      url = url.replace(/\/$/, '') + '/rpc';
+    }
+    this._server_url = url;
+
+    // Set up basic auth if credentials provided
+    if (server.login && server.password) {
+      const credentials = btoa(`${server.login}:${server.password}`);
+      this._server_auth = `Basic ${credentials}`;
+    } else {
+      this._server_auth = null;
+    }
+
+    // Clear session ID when switching servers
+    this._session_id = '';
   }
 
   sendRequest(data, callback, context) {
@@ -38,9 +93,12 @@ export class Remote {
     if (this._session_id) {
       headers.append(Remote._SessionHeader, this._session_id);
     }
+    if (this._server_auth) {
+      headers.append('Authorization', this._server_auth);
+    }
 
     let response_argument = null;
-    fetch(RPC._Root, {
+    fetch(this._server_url, {
       body: JSON.stringify(data),
       headers,
       method: 'POST',
