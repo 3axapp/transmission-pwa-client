@@ -78,7 +78,7 @@ export class Servers {
     }
 
     _populate(server, values);
-
+    this._save();
     return new Result(true);
   }
 

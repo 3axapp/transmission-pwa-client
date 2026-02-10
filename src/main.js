@@ -32,3 +32,30 @@ function main() {
 }
 
 document.addEventListener('DOMContentLoaded', main);
+
+// Service Worker
+if ('serviceWorker' in navigator) {
+  const askUserToUpdate = (registration) => {
+    if (!registration || !registration.waiting) {
+      return;
+    }
+
+    if (!globalThis.confirm('A new version is available. Update?')) {
+      return;
+    }
+
+    registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+  };
+
+  navigator.serviceWorker.addEventListener('controllerchange', () =>
+    globalThis.location.reload(),
+  );
+
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').then((registration) => {
+      if (registration.waiting) {
+        askUserToUpdate(registration);
+      }
+    });
+  });
+}

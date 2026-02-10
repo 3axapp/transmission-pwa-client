@@ -204,6 +204,11 @@ export class ServersDialog extends EventTarget {
       return;
     }
 
+    if (this.editingId === this.servers.getCurrent()?.id) {
+      this.remote.setServer(this.servers.getCurrent());
+      globalThis.location.reload();
+    }
+
     this._renderServers();
     this._clearForm();
   }
