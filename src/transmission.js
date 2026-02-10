@@ -20,29 +20,30 @@ import { ShortcutsDialog } from './shortcuts-dialog.js';
 import { StatisticsDialog } from './statistics-dialog.js';
 import { Torrent } from './torrent.js';
 import {
-  TorrentRow,
   TorrentRendererCompact,
   TorrentRendererFull,
+  TorrentRow,
 } from './torrent-row.js';
 import {
-  newOpts,
-  icon,
   debounce,
   deepEqual,
+  icon,
+  newOpts,
   setEnabled,
   setTextContent,
 } from './utils.js';
 
 export class Transmission extends EventTarget {
-  constructor(action_manager, notifications, prefs) {
+  constructor(action_manager, notifications, prefs, servers) {
     super();
 
     // Initialize the helper classes
+    this.servers = servers;
     this.action_manager = action_manager;
     this.handler = null;
     this.notifications = notifications;
     this.prefs = prefs;
-    this.remote = new Remote(this);
+    this.remote = new Remote(this, this.servers.getCurrent());
     this.speed = {
       down: document.querySelector('#speed-down'),
       up: document.querySelector('#speed-up'),
@@ -211,7 +212,10 @@ export class Transmission extends EventTarget {
           this.setCurrentPopup(new LabelsDialog(this, this.remote));
           break;
         case 'show-servers-dialog':
-          this.setCurrentPopup(new ServersDialog(this, this.remote), 0);
+          this.setCurrentPopup(
+            new ServersDialog(this, this.remote, this.servers),
+            0,
+          );
           break;
         case 'start-all-torrents':
           this._startTorrents(this._getAllTorrents());

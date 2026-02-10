@@ -13,7 +13,6 @@ export const RPC = {
   _QueueMoveDown: 'queue_move_down',
   _QueueMoveTop: 'queue_move_top',
   _QueueMoveUp: 'queue_move_up',
-  _Root: 'http://localhost:9091/transmission/rpc',
   _TurtleDownSpeedLimit: 'alt_speed_down',
   _TurtleState: 'alt_speed_enabled',
   _TurtleUpSpeedLimit: 'alt_speed_up',
@@ -24,54 +23,23 @@ export const RPC = {
 export class Remote {
   _connection_alert = null;
   _session_id = '';
-  _server_url = RPC._Root;
+  _server_url = null;
   _server_auth = null;
 
   // TODO: decouple from controller
-  constructor(controller) {
+  constructor(controller, currentServer) {
     this._controller = controller;
-    this._loadServerConfig();
-  }
-
-  _loadServerConfig() {
-    try {
-      const STORAGE_KEY = 'transmission-servers';
-      const CURRENT_SERVER_KEY = 'transmission-current-server';
-      const currentId = localStorage.getItem(CURRENT_SERVER_KEY);
-      console.log(currentId)
-      if (currentId) {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (stored) {
-          const servers = JSON.parse(stored);
-          const server = servers.find((s) => s.id === currentId);
-          if (server) {
-            this.setServer(server);
-            return;
-          }
-        }
-      }
-    } catch (e) {
-      console.error('Failed to load server config:', e);
-    }
-    // Use default
-    this._server_url = RPC._Root;
-    this._server_auth = null;
+    this.setServer(currentServer);
   }
 
   setServer(server) {
-    console.log(server)
     if (!server) {
-      this._server_url = RPC._Root;
+      this._server_url = null;
       this._server_auth = null;
       return;
     }
 
-    // Ensure URL ends with /rpc if it doesn't already
-    let url = server.address.trim();
-    if (!url.endsWith('/rpc')) {
-      url = url.replace(/\/$/, '') + '/rpc';
-    }
-    this._server_url = url;
+    this._server_url = server.address;
 
     // Set up basic auth if credentials provided
     if (server.login && server.password) {
@@ -86,6 +54,9 @@ export class Remote {
   }
 
   sendRequest(data, callback, context) {
+    if (!this._server_url) {
+      return;
+    }
     const headers = new Headers();
     headers.append('cache-control', 'no-cache');
     headers.append('content-type', 'application/json');
@@ -317,6 +288,7 @@ export class Remote {
       this._controller.refreshTorrents();
     });
   }
+
   verifyTorrents(torrent_ids, callback, context) {
     this.sendTorrentActionRequests(
       'torrent_verify',
@@ -325,6 +297,7 @@ export class Remote {
       context,
     );
   }
+
   reannounceTorrents(torrent_ids, callback, context) {
     this.sendTorrentActionRequests(
       'torrent_reannounce',
@@ -333,6 +306,7 @@ export class Remote {
       context,
     );
   }
+
   addTorrentByUrl(url, options) {
     if (/^[\da-f]{40}$/i.test(url)) {
       url = `magnet:?xt=urn:btih:${url}`;
@@ -349,6 +323,7 @@ export class Remote {
       this._controller.refreshTorrents();
     });
   }
+
   savePrefs(params) {
     const o = {
       jsonrpc: RPC._JsonRpcVersion,
@@ -359,6 +334,7 @@ export class Remote {
       this._controller.loadDaemonPrefs();
     });
   }
+
   updateBlocklist() {
     const o = {
       jsonrpc: RPC._JsonRpcVersion,
@@ -378,6 +354,7 @@ export class Remote {
       context,
     );
   }
+
   moveTorrentsToBottom(torrent_ids, callback, context) {
     this.sendTorrentActionRequests(
       RPC._QueueMoveBottom,
@@ -386,6 +363,7 @@ export class Remote {
       context,
     );
   }
+
   moveTorrentsUp(torrent_ids, callback, context) {
     this.sendTorrentActionRequests(
       RPC._QueueMoveUp,
@@ -394,6 +372,7 @@ export class Remote {
       context,
     );
   }
+
   moveTorrentsDown(torrent_ids, callback, context) {
     this.sendTorrentActionRequests(
       RPC._QueueMoveDown,

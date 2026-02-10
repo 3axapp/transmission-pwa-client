@@ -139,6 +139,7 @@ export class OverflowMenu extends EventTarget {
   }
 
   _create(session_properties) {
+    session_properties = session_properties || {};
     const actions = {};
     const elements = {};
     const on_click = this._onClick.bind(this);

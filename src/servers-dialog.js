@@ -1,27 +1,21 @@
-/* @license This file Copyright © Mnemosyne LLC.
-   It may be used under GPLv2 (SPDX: GPL-2.0-only), GPLv3 (SPDX: GPL-3.0-only),
-   or any future license endorsed by Mnemosyne LLC.
-   License text can be found in the licenses/ folder. */
-
-import { createDialogContainer, makeUUID } from './utils.js';
-
-const STORAGE_KEY = 'transmission-servers';
-const CURRENT_SERVER_KEY = 'transmission-current-server';
+import { createDialogContainer } from './utils.js';
 
 export class ServersDialog extends EventTarget {
-  constructor(controller, remote) {
+  constructor(controller, remote, servers) {
     super();
 
     this.controller = controller;
     this.remote = remote;
-    this.servers = this._loadServers();
+    this.servers = servers;
     this.editingId = null;
 
     this.elements = ServersDialog._create();
     this.elements.dismiss.addEventListener('click', () => this._onDismiss());
     this.elements.confirm.addEventListener('click', () => this._onConfirm());
     this.elements.addButton.addEventListener('click', () => this._onAdd());
-    this.elements.cancelButton.addEventListener('click', () => this._onCancel());
+    this.elements.cancelButton.addEventListener('click', () =>
+      this._onCancel(),
+    );
     this.elements.form.addEventListener('submit', (e) => {
       e.preventDefault();
       this._onConfirm();
@@ -29,7 +23,7 @@ export class ServersDialog extends EventTarget {
 
     this._renderServers();
     this._updateFormVisibility();
-    
+
     // Show form if no servers exist
     if (this.servers.length === 0) {
       this.elements.form.classList.remove('hidden');
@@ -51,41 +45,12 @@ export class ServersDialog extends EventTarget {
     }
   }
 
-  _loadServers() {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY);
-      return stored ? JSON.parse(stored) : [];
-    } catch (e) {
-      console.error('Failed to load servers:', e);
-      return [];
-    }
-  }
-
-  _saveServers() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.servers));
-    } catch (e) {
-      console.error('Failed to save servers:', e);
-    }
-  }
-
-  _getCurrentServerId() {
-    return localStorage.getItem(CURRENT_SERVER_KEY);
-  }
-
-  _setCurrentServerId(id) {
-    if (id) {
-      localStorage.setItem(CURRENT_SERVER_KEY, id);
-    } else {
-      localStorage.removeItem(CURRENT_SERVER_KEY);
-    }
-  }
-
   _renderServers() {
+    const servers = this.servers.getList();
     const list = this.elements.serversList;
     list.innerHTML = '';
 
-    if (this.servers.length === 0) {
+    if (servers.length === 0) {
       const emptyMsg = document.createElement('div');
       emptyMsg.classList.add('servers-empty');
       emptyMsg.textContent = 'No servers configured';
@@ -93,9 +58,9 @@ export class ServersDialog extends EventTarget {
       return;
     }
 
-    const currentId = this._getCurrentServerId();
+    const currentId = this.servers.getCurrent()?.id;
 
-    for (const server of this.servers) {
+    for (const server of servers) {
       const item = document.createElement('div');
       item.classList.add('server-item');
       if (server.id === currentId) {
@@ -144,7 +109,7 @@ export class ServersDialog extends EventTarget {
   _updateFormVisibility() {
     const isEditing = this.editingId !== null;
     const hasServers = this.servers.length > 0;
-    
+
     // Show form if editing or if no servers exist
     this.elements.form.classList.toggle('hidden', !isEditing && hasServers);
     // Hide add button when editing
@@ -182,7 +147,7 @@ export class ServersDialog extends EventTarget {
   }
 
   _onEdit(id) {
-    const server = this.servers.find((s) => s.id === id);
+    const server = this.servers.findById(id);
     if (server) {
       this._fillForm(server);
       this.elements.nameInput.focus();
@@ -191,12 +156,11 @@ export class ServersDialog extends EventTarget {
 
   _onDelete(id) {
     if (confirm('Are you sure you want to delete this server?')) {
-      const currentId = this._getCurrentServerId();
-      this.servers = this.servers.filter((s) => s.id !== id);
-      this._saveServers();
+      const currentId = this.servers.getCurrent()?.id;
+      this.servers.delete(id);
 
       if (id === currentId) {
-        this._setCurrentServerId(null);
+        this.servers.setCurrent(null);
       }
 
       this._renderServers();
@@ -208,13 +172,13 @@ export class ServersDialog extends EventTarget {
   }
 
   _onSelect(id) {
-    const server = this.servers.find((s) => s.id === id);
+    const server = this.servers.findById(id);
     if (server) {
-      this._setCurrentServerId(id);
+      this.servers.setCurrent(server);
       this.remote.setServer(server);
       this._renderServers();
       // Reload page to reconnect with new server
-      window.location.reload();
+      globalThis.location.reload();
     }
   }
 
@@ -224,55 +188,22 @@ export class ServersDialog extends EventTarget {
   }
 
   _onConfirm() {
-    const name = this.elements.nameInput.value.trim();
-    const address = this.elements.addressInput.value.trim();
-    const login = this.elements.loginInput.value.trim();
-    const password = this.elements.passwordInput.value;
-
-    if (!name) {
-      alert('Server name is required');
-      this.elements.nameInput.focus();
-      return;
-    }
-
-    if (!address) {
-      alert('Server address is required');
-      this.elements.addressInput.focus();
-      return;
-    }
-
-    // Validate URL
-    try {
-      new URL(address);
-    } catch (e) {
-      alert('Invalid URL format');
-      this.elements.addressInput.focus();
-      return;
-    }
-
-    const serverData = {
-      name,
-      address,
-      login: login || undefined,
-      password: password || undefined,
+    const values = {
+      address: this.elements.addressInput.value.trim(),
+      login: this.elements.loginInput.value.trim(),
+      name: this.elements.nameInput.value.trim(),
+      password: this.elements.passwordInput.value,
     };
 
-    if (this.editingId) {
-      // Update existing server
-      const index = this.servers.findIndex((s) => s.id === this.editingId);
-      if (index !== -1) {
-        this.servers[index] = { ...this.servers[index], ...serverData };
-      }
-    } else {
-      // Add new server
-      const newServer = {
-        id: makeUUID(),
-        ...serverData,
-      };
-      this.servers.push(newServer);
+    const result = this.editingId
+      ? this.servers.update(this.editingId, values)
+      : this.servers.add(values);
+
+    if (!result.success) {
+      alert(result.message);
+      return;
     }
 
-    this._saveServers();
     this._renderServers();
     this._clearForm();
   }
@@ -329,19 +260,20 @@ export class ServersDialog extends EventTarget {
 
     const passwordLabel = document.createElement('label');
     passwordLabel.setAttribute('for', 'server-password');
+    // eslint-disable-next-line sonarjs/no-hardcoded-passwords
     passwordLabel.textContent = 'Password (optional):';
     form.append(passwordLabel);
 
     const passwordInput = document.createElement('input');
     passwordInput.setAttribute('type', 'password');
+    // eslint-disable-next-line sonarjs/no-hardcoded-passwords
     passwordInput.id = 'server-password';
     form.append(passwordInput);
 
     const cancelButton = document.createElement('button');
     cancelButton.textContent = 'Cancel';
     cancelButton.type = 'button';
-    cancelButton.classList.add('cancel-server-button');
-    cancelButton.classList.add('hidden');
+    cancelButton.classList.add('cancel-server-button', 'hidden');
     form.append(cancelButton);
 
     elements.workarea.append(form);

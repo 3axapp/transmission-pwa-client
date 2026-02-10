@@ -72,14 +72,14 @@ export class ActionManager extends EventTarget {
         shortcut: 'P',
         text: 'Edit preferences',
       },
-      'show-servers-dialog': {
-        enabled: true,
-        text: 'Manage servers',
-      },
       'show-rename-dialog': {
         enabled: false,
         shortcut: 'N',
         text: 'Rename…',
+      },
+      'show-servers-dialog': {
+        enabled: true,
+        text: 'Manage servers',
       },
       'show-shortcuts-dialog': { enabled: true, text: 'Keyboard shortcuts' },
       'show-statistics-dialog': {
